@@ -76,14 +76,14 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 (Basic), 実装 (Implementation) and 発展2 part 2-1 are done. 発展1 and 発展2 part 2-2 are not finished yet.
-- やったこと：Deployed the app with Terraform, checked the public page, the 401 before login and the logs, then changed one line of the Lambda, compared the results and restored it.
+- どこまで進んだか：基礎 (Basic), 実装 (Implementation), 発展1 and 発展2 part 2-1 are done. 発展2 part 2-2 is not finished yet.
+- やったこと：Deployed the app with Terraform, checked the public page, the 401 before login and the logs, then changed one line of the Lambda, compared the results and restored it. Next, switched the app to the Gemini API and back, and practised a canary release, switch and rollback with a Lambda alias. 発展2 part 2-1 was done before 発展1, because the Gemini key was not ready yet.
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
   - Operation: at 2026-12-28 13:42 UTC, `us.amazon.nova-lite-v1:0` answered "What is cloud computing?" three times in direct Lambda tests: 5 input tokens each, 261 / 213 / 223 output tokens, 4,141 ms (cold start) / 1,133 ms / 1,623 ms. At 13:57 UTC, I signed in to the web page and asked the same question: 5 input and 262 output tokens, 1,508 ms. My own account's Bedrock was used, not the shared role.
   - Access: anyone with the URL can load the page, but only the address in `allowed_emails` can sign in. Self sign-up is disabled (`AllowAdminCreateUserOnly` is `true`). Without a login token the chat API returns 401, and the Lambda is not called.
   - Structure: page delivery is `aws_cloudfront_distribution.website`, page files are `aws_s3_bucket.website`, login is `aws_cognito_user_pool.chatbot`, the API is `aws_api_gateway_rest_api.chatbot`, processing is `aws_lambda_function.chat`, logs are `aws_cloudwatch_log_group.chat_lambda`. Bedrock is called through the permission in `aws_iam_role_policy.chat_lambda_bedrock`.
   - Monthly estimate (inference only): 20,000 questions (100 users x 10 a day x 20 days), 5 input and 232 output tokens each. Nova Lite in us-east-1 costs $0.06 / $0.24 per 1M input / output tokens (AWS Pricing API, 2026-12-28). 20,000 x (5 x 0.06 + 232 x 0.24) / 1,000,000 = about $1.12 a month. Longer questions and conversation history would raise this. Lambda, API Gateway, CloudFront, S3 and logs are not included.
-- AI ツールを使った箇所と、自分で確かめた範囲：Claude Code set up the tools, ran the Terraform and AWS commands, made the code changes, ran the tests, carried out 発展2 part 2-1 (setting the criteria, canary, switch and rollback) and drafted this file. The assignment asks students to do 2-1 themselves, but I asked the AI to do it. I logged in to AWS, approved the deployment, signed in to the app and tested it with a question.
+- AI ツールを使った箇所と、自分で確かめた範囲：Claude Code set up the tools, ran the Terraform and AWS commands, made the code changes, ran the tests, did 発展1, carried out 発展2 part 2-1 (setting the criteria, canary, switch and rollback) and drafted this file. The assignment asks students to do 2-1 themselves, but I asked the AI to do it. I logged in to AWS, approved the deployment, signed in to the app and tested it with a question, and saved the Gemini key in Secrets Manager.
 - 気づき・疑問：
 
 ### 実装 の記録
@@ -106,12 +106,26 @@
 
 <!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
 
-- 接続先と、使ったモデル：
+- 接続先と、使ったモデル：Gemini API, `gemini-3.5-flash-lite`
 - API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
+  - Authentication: the `x-goog-api-key` header, instead of the Lambda's IAM role.
+  - Request: `contents` with `parts`, and the role `model` instead of `assistant`. Settings go in `generationConfig` (`maxOutputTokens`, `temperature`, `topP`). The web page still uses `assistant`; the Lambda converts it only when calling Gemini.
+  - Response: the answer is in `candidates[0].content.parts[].text`, the token counts in `usageMetadata`, and the reason for stopping in `finishReason`.
+  - The call uses `urllib.request` from the standard library, so no extra package is uploaded.
+- API キーの渡し方：Saved in Secrets Manager with the AWS CLI, so it is not in Git or the Terraform state. The Lambda receives only the secret's ARN, and its role was allowed `secretsmanager:GetSecretValue` on that one secret. The plan was `Plan: 1 to add, 1 to change, 0 to destroy.` The Lambda reads the key once and keeps it in memory.
 - 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+  - HTTP 503 (`UNAVAILABLE`, "This model is currently experiencing high demand"): this happened on the first request from the Lambda, and the app returned 500. The cause was temporary load on Gemini, and the next request worked. I added one retry after 1 second, for 503 only, with a 12-second timeout per attempt, so that two attempts stay within API Gateway's 29-second limit. A local test with a fake server confirmed the retry. The later live calls had no 503, so the retry has not been seen working on AWS.
+  - `finishReason: MAX_TOKENS`: all 5 answers to "What is cloud computing?" were cut off, because Gemini wrote longer answers than Nova Lite under the same limit of 512. This was not fixed. A higher limit or a request for shorter answers would be needed. Two of the five answers also reported more than 512 tokens (712 and 777), and I do not know why.
+  - HTTP 400 (`API key not valid`): found by sending a wrong key on purpose. Gemini returns 400 for this, not 401 or 403.
+  - `AccessDeniedException`: the Student role can create a secret but cannot read its value. The first real request was therefore sent from the Lambda, not with `curl`.
+- 動作の結果（Lambda のログなど）：the same question worked in 3 direct tests and 2 calls through the live alias, taking 3.7 to 7.8 seconds. A follow-up question also worked: Gemini remembered the number 42 from the conversation history. These were Lambda calls, not tests through the web page.
+
+  ```text
+  2026-12-28T14:07:14 [4] Using model: gemini-3.5-flash-lite
+  2026-12-28T14:07:20 [4] Gemini response: {... "finishReason": "MAX_TOKENS", "usageMetadata": {"promptTokenCount": 6, "candidatesTokenCount": 712, ...}}
+  2026-12-28T14:07:20 [4] REPORT RequestId: b586390e-389c-49c8-adec-524e2a00637a Duration: 5595.41 ms
+  ```
+- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：`Plan: 0 to add, 2 to change, 1 to destroy.` The one deletion is the permission to read the Gemini key. The second change is the live alias going back to version 1, because the alias already existed. After the apply, the log showed `Using model: us.amazon.nova-lite-v1:0`, and `terraform plan` showed `No changes.`
 
 ### 発展2 の記録
 
