@@ -118,7 +118,10 @@
 <!-- 発展2 まで進んだら書きます。plan やログは、必要な部分を貼り付けてかまいません（アカウント ID・メールアドレスは伏せます。plan は STEP 3 の手順 5 のコマンドの結果から貼ります）。 -->
 
 - 2-1 判断の基準（Green を出す前に決めたもの）：
-- 2-1 Green の変更：
+  - Switch only if all are true: 0 errors on Green, Green's median duration (without cold starts) is at most 2 times Blue's, and every Green answer is a complete, relevant reply (`stopReason` is `end_turn`).
+  - Roll back if any of them fails.
+  - If Green has fewer than 3 calls without a cold start, call the alias 30 more times before deciding.
+- 2-1 Green の変更：`model_id` from `us.amazon.nova-lite-v1:0` to `us.amazon.nova-micro-v1:0`, which costs less per token. Nothing else changes.
 - 2-1 各段階の plan の最後の行（エイリアス化・カナリア・切り替え・切り戻し）：
 - 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：
 - 2-1 切り替えたか、切り戻したか、その理由：
