@@ -76,7 +76,7 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 (Basic), 実装 (Implementation), 発展1 and 発展2 part 2-1 are done. 発展2 part 2-2 is not finished yet.
+- どこまで進んだか：基礎 (Basic), 実装 (Implementation), 発展1 and 発展2 part 2-1 are done. 発展2 part 2-2 was started but not completed: it stopped at the first approval.
 - やったこと：Deployed the app with Terraform, checked the public page, the 401 before login and the logs, then changed one line of the Lambda, compared the results and restored it. Next, switched the app to the Gemini API and back, and practised a canary release, switch and rollback with a Lambda alias. 発展2 part 2-1 was done before 発展1, because the Gemini key was not ready yet.
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
   - Operation: at 2026-12-28 13:42 UTC, `us.amazon.nova-lite-v1:0` answered "What is cloud computing?" three times in direct Lambda tests: 5 input tokens each, 261 / 213 / 223 output tokens, 4,141 ms (cold start) / 1,133 ms / 1,623 ms. At 13:57 UTC, I signed in to the web page and asked the same question: 5 input and 262 output tokens, 1,508 ms. My own account's Bedrock was used, not the shared role.
@@ -154,17 +154,17 @@
 - 2-1 切り替えたか、切り戻したか、その理由：Switched, because Green met all the criteria. After the switch, 10 of 10 calls ran on version 2. The rollback was then done as the exercise requires, not because of a fault: 10 of 10 calls ran on version 1 again. "Hello" is a very easy test, so it does not show whether nova-micro is good enough for hard questions.
 - 2-1 切り戻しにかかった時間：42.6 seconds for plan and apply with Terraform. Changing the alias directly with the AWS CLI took 1.4 seconds.
 - 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：After `aws lambda update-alias` set the alias to version 2, the plan showed `function_version = "2" -> "1"`. AWS was brought back in line with the code (version 1), because version 1 was the recorded decision and the CLI change was only a test. In a real emergency, the CLI change would be the intended state, so `stable_version` should be updated to match it. Otherwise the next apply would undo the emergency fix.
-- 2-2 使った AI と、指示（貼り付け）：
-- 2-2 ① デプロイの報告と、自分の判断：
-- 2-2 ② カナリアの状況の報告と、自分の判断：
-- 2-2 ③ 切り替えの報告と、自分の判断：
-- 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：
+- 2-2 使った AI と、指示（貼り付け）：Claude Code. I did not paste the example instructions from the assignment. I asked it to do the homework at the advanced level, and it followed the approval points in `problem.md`.
+- 2-2 ① デプロイの報告と、自分の判断：The AI proposed a Green with `maxTokens` cut from 512 to 48, to see whether the checks would catch cut-off answers. It reported the correct account, `Plan: 0 to add, 2 to change, 0 to destroy.` (the Lambda and the live alias), and no deletions or replacements. I did not approve it, so it was not applied and the change was removed.
+- 2-2 ② カナリアの状況の報告と、自分の判断：Not done, because ① was not approved.
+- 2-2 ③ 切り替えの報告と、自分の判断：Not done, because ① was not approved.
+- 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：No comparison is possible, because the AI also ran 2-1. In 2-2, it stopped at the approval point and did not apply the plan.
 
 ## 片付け
 
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
+- 片付けの状況：後で行う（予定の時期：after submitting this homework）
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
