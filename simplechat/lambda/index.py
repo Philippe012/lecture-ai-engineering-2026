@@ -1,6 +1,7 @@
 # lambda/index.py
 import json
 import os
+import time
 import boto3
 import urllib.error
 import urllib.request
@@ -10,7 +11,9 @@ import urllib.request
 MODEL_ID = os.environ.get("MODEL_ID", "gemini-3.5-flash-lite")
 GEMINI_API_KEY_SECRET_ARN = os.environ.get("GEMINI_API_KEY_SECRET_ARN", "")
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
-GEMINI_TIMEOUT_SECONDS = 20
+GEMINI_TIMEOUT_SECONDS = 12
+GEMINI_MAX_ATTEMPTS = 2
+GEMINI_RETRY_DELAY_SECONDS = 1
 gemini_api_key = None
 
 
@@ -38,12 +41,16 @@ def invoke_gemini(messages):
         headers={"Content-Type": "application/json", "x-goog-api-key": get_gemini_api_key()},
         method="POST"
     )
-    try:
-        with urllib.request.urlopen(request, timeout=GEMINI_TIMEOUT_SECONDS) as response:
-            return json.loads(response.read())
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", "replace")[:500]
-        raise RuntimeError(f"Gemini API returned HTTP {error.code}: {detail}") from None
+    for attempt in range(1, GEMINI_MAX_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=GEMINI_TIMEOUT_SECONDS) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", "replace")[:500]
+            if error.code != 503 or attempt == GEMINI_MAX_ATTEMPTS:
+                raise RuntimeError(f"Gemini API returned HTTP {error.code}: {detail}") from None
+            print(f"Gemini API returned HTTP 503 on attempt {attempt}, retrying")
+            time.sleep(GEMINI_RETRY_DELAY_SECONDS)
 
 
 def extract_gemini_text(body):
