@@ -63,12 +63,12 @@
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-2026-12-28T13:42:31 Using model: us.amazon.nova-lite-v1:0
-2026-12-28T13:42:32 Bedrock response: {... "stopReason": "end_turn", "usage": {"inputTokens": 5, "outputTokens": 213, "totalTokens": 218, ...}}
-2026-12-28T13:42:32 REPORT RequestId: ec1b1aec-7010-4b2e-abf7-1d09125b2b25 Duration: 1132.69 ms Billed Duration: 1133 ms Memory Size: 128 MB Max Memory Used: 91 MB
+2026-12-28T13:57:36 Using model: us.amazon.nova-lite-v1:0
+2026-12-28T13:57:37 Bedrock response: {... "stopReason": "end_turn", "usage": {"inputTokens": 5, "outputTokens": 262, "totalTokens": 267, ...}}
+2026-12-28T13:57:37 REPORT RequestId: fa243b18-d6fd-4d37-80a7-8906e883b89b Duration: 1507.48 ms Billed Duration: 1508 ms Memory Size: 128 MB Max Memory Used: 91 MB
 ```
 
-  These lines come from a direct `aws lambda invoke` test, with the answer text shortened. The sign-in and question through the web page are still to be done.
+  This is the question sent through the web page after signing in, with the answer text shortened. It was sent after 発展2 part 2-1, when the live alias pointed to version 1 (the original app).
 
 - 気づき・疑問：
 
@@ -76,14 +76,14 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：実装 (Implementation) and 発展2 part 2-1 are done. 発展1 and part 2-2 are not finished yet. For 基礎 (Basic), the app is deployed and checked, but the sign-in test through the web page is still pending.
+- どこまで進んだか：基礎 (Basic), 実装 (Implementation) and 発展2 part 2-1 are done. 発展1 and 発展2 part 2-2 are not finished yet.
 - やったこと：Deployed the app with Terraform, checked the public page, the 401 before login and the logs, then changed one line of the Lambda, compared the results and restored it.
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-  - Operation: at 2026-12-28 13:42 UTC, `us.amazon.nova-lite-v1:0` answered "What is cloud computing?" three times: 5 input tokens each, 261 / 213 / 223 output tokens, 4,141 ms (cold start) / 1,133 ms / 1,623 ms. My own account's Bedrock was used, not the shared role.
+  - Operation: at 2026-12-28 13:42 UTC, `us.amazon.nova-lite-v1:0` answered "What is cloud computing?" three times in direct Lambda tests: 5 input tokens each, 261 / 213 / 223 output tokens, 4,141 ms (cold start) / 1,133 ms / 1,623 ms. At 13:57 UTC, I signed in to the web page and asked the same question: 5 input and 262 output tokens, 1,508 ms. My own account's Bedrock was used, not the shared role.
   - Access: anyone with the URL can load the page, but only the address in `allowed_emails` can sign in. Self sign-up is disabled (`AllowAdminCreateUserOnly` is `true`). Without a login token the chat API returns 401, and the Lambda is not called.
   - Structure: page delivery is `aws_cloudfront_distribution.website`, page files are `aws_s3_bucket.website`, login is `aws_cognito_user_pool.chatbot`, the API is `aws_api_gateway_rest_api.chatbot`, processing is `aws_lambda_function.chat`, logs are `aws_cloudwatch_log_group.chat_lambda`. Bedrock is called through the permission in `aws_iam_role_policy.chat_lambda_bedrock`.
   - Monthly estimate (inference only): 20,000 questions (100 users x 10 a day x 20 days), 5 input and 232 output tokens each. Nova Lite in us-east-1 costs $0.06 / $0.24 per 1M input / output tokens (AWS Pricing API, 2026-12-28). 20,000 x (5 x 0.06 + 232 x 0.24) / 1,000,000 = about $1.12 a month. Longer questions and conversation history would raise this. Lambda, API Gateway, CloudFront, S3 and logs are not included.
-- AI ツールを使った箇所と、自分で確かめた範囲：Claude Code set up the tools, ran the Terraform and AWS commands, made the code changes, ran the tests, carried out 発展2 part 2-1 (setting the criteria, canary, switch and rollback) and drafted this file. The assignment asks students to do 2-1 themselves, but I asked the AI to do it. I logged in to AWS, approved the deployment and received the invitation email.
+- AI ツールを使った箇所と、自分で確かめた範囲：Claude Code set up the tools, ran the Terraform and AWS commands, made the code changes, ran the tests, carried out 発展2 part 2-1 (setting the criteria, canary, switch and rollback) and drafted this file. The assignment asks students to do 2-1 themselves, but I asked the AI to do it. I logged in to AWS, approved the deployment, signed in to the app and tested it with a question.
 - 気づき・疑問：
 
 ### 実装 の記録
