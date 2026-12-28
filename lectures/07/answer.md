@@ -57,14 +57,18 @@
     }
 ```
 
-- STEP 4 の apply の最後の行：
-- STEP 4 の `cloudfront_distribution_id`：
-- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
+- STEP 4 の apply の最後の行：`Apply complete! Resources: 36 added, 0 changed, 0 destroyed.`
+- STEP 4 の `cloudfront_distribution_id`：`E2G936BDYS6DNI`
+- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：`HTTP/1.1 401 Unauthorized`
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-
+2026-12-28T13:42:31 Using model: us.amazon.nova-lite-v1:0
+2026-12-28T13:42:32 Bedrock response: {... "stopReason": "end_turn", "usage": {"inputTokens": 5, "outputTokens": 213, "totalTokens": 218, ...}}
+2026-12-28T13:42:32 REPORT RequestId: ec1b1aec-7010-4b2e-abf7-1d09125b2b25 Duration: 1132.69 ms Billed Duration: 1133 ms Memory Size: 128 MB Max Memory Used: 91 MB
 ```
+
+  These lines come from a direct `aws lambda invoke` test, with the answer text shortened. The sign-in and question through the web page are still to be done.
 
 - 気づき・疑問：
 
@@ -72,20 +76,31 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：In progress. The plan is checked, but the app is not deployed yet, so no level is complete.
-- やったこと：Logged in to AWS, confirmed Bedrock (Nova Lite) responds, created the state bucket, built the frontend, and checked the deployment plan.
+- どこまで進んだか：実装 (Implementation) is done. For 基礎 (Basic), the app is deployed and checked, but the sign-in test through the web page is still pending.
+- やったこと：Deployed the app with Terraform, checked the public page, the 401 before login and the logs, then changed one line of the Lambda, compared the results and restored it.
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：Claude Code set up the tools, ran the commands above and filled in this file. I approved the AWS login myself.
+  - Operation: at 2026-12-28 13:42 UTC, `us.amazon.nova-lite-v1:0` answered "What is cloud computing?" three times: 5 input tokens each, 261 / 213 / 223 output tokens, 4,141 ms (cold start) / 1,133 ms / 1,623 ms. My own account's Bedrock was used, not the shared role.
+  - Access: anyone with the URL can load the page, but only the address in `allowed_emails` can sign in. Self sign-up is disabled (`AllowAdminCreateUserOnly` is `true`). Without a login token the chat API returns 401, and the Lambda is not called.
+  - Structure: page delivery is `aws_cloudfront_distribution.website`, page files are `aws_s3_bucket.website`, login is `aws_cognito_user_pool.chatbot`, the API is `aws_api_gateway_rest_api.chatbot`, processing is `aws_lambda_function.chat`, logs are `aws_cloudwatch_log_group.chat_lambda`. Bedrock is called through the permission in `aws_iam_role_policy.chat_lambda_bedrock`.
+  - Monthly estimate (inference only): 20,000 questions (100 users x 10 a day x 20 days), 5 input and 232 output tokens each. Nova Lite in us-east-1 costs $0.06 / $0.24 per 1M input / output tokens (AWS Pricing API, 2026-12-28). 20,000 x (5 x 0.06 + 232 x 0.24) / 1,000,000 = about $1.12 a month. Longer questions and conversation history would raise this. Lambda, API Gateway, CloudFront, S3 and logs are not included.
+- AI ツールを使った箇所と、自分で確かめた範囲：Claude Code set up the tools, ran the Terraform and AWS commands, made the code change, ran the tests and drafted this file. I logged in to AWS, approved the deployment and received the invitation email.
 - 気づき・疑問：
 
 ### 実装 の記録
 
 <!-- 実装まで進んだら書きます。 -->
 
-- 変更したところと理由：
-- plan の差分（最後の行と、変わるリソース）：
-- 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+- 変更したところと理由：Added one line to the request in `simplechat/lambda/index.py`: `"system": [{"text": "Answer in at most two short sentences."}]`. Output tokens cost four times as much as input tokens, so shorter answers should lower the cost and the waiting time.
+- plan の差分（最後の行と、変わるリソース）：`Plan: 0 to add, 1 to change, 0 to destroy.` Only `aws_lambda_function.chat` was updated in place (`source_code_hash`, and `last_modified` with it).
+- 変更の前後の結果（同じ質問での違い）：asked "What is cloud computing?" three times each.
+
+  | | Input tokens | Output tokens | Duration, cold start | Duration, 2nd / 3rd call |
+  |---|---|---|---|---|
+  | Before | 5 | 261 / 213 / 223 | 4,141 ms | 1,133 / 1,623 ms |
+  | After | 13 | 13 / 16 / 16 | 2,542 ms | 457 / 717 ms |
+
+  The answers became one sentence and lost detail, for example: "Cloud computing is the on-demand delivery of IT resources over the Internet." Three calls each is a small sample.
+- 戻し方と、戻した結果：Reverted the commit with `git revert`, then ran plan (`Plan: 0 to add, 1 to change, 0 to destroy.`) and apply. `source_code_hash` returned to its original value, the long answers came back (162 / 263 / 368 output tokens), and a new `terraform plan` showed `No changes.`
 
 ### 発展1 の記録
 
