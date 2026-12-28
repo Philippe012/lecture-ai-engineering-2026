@@ -7,6 +7,8 @@
 import json
 from functools import cache
 from pathlib import Path
+import random
+
 
 from app.config import api_error_message
 
@@ -126,3 +128,25 @@ def search_graph(query: str) -> str:
         return json.dumps({"error": str(e)}, ensure_ascii=False)
     except APIError as e:
         return json.dumps({"error": api_error_message(e.code)}, ensure_ascii=False)
+
+
+def make_quiz(lecture: int) -> str:
+    """Pick one term from the given lecture (an integer starting at 1) and return a quiz question with its answer.
+
+    Use this when the user asks for a quiz or a review question, such as "Create a quiz for Lecture 2."
+    Show only the question first. Do not reveal the answer until the user has tried.
+    """
+    candidates = [e for e in load_glossary() if e["lecture"] == lecture]
+    if not candidates:
+        available = sorted({e["lecture"] for e in load_glossary()})
+        return f"There are no glossary terms for Lecture {lecture}. Lectures with terms: {', '.join(map(str, available))}"
+    entry = random.choice(candidates)
+    return json.dumps(
+        {
+            "lecture": lecture,
+            "term": entry["term"],
+            "question": f"Explain what \"{entry['term']}\" means.",
+            "answer": entry["definition"],
+        },
+        ensure_ascii=False,
+    )
