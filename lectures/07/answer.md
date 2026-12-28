@@ -76,14 +76,14 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：実装 (Implementation) is done. For 基礎 (Basic), the app is deployed and checked, but the sign-in test through the web page is still pending.
+- どこまで進んだか：実装 (Implementation) and 発展2 part 2-1 are done. 発展1 and part 2-2 are not finished yet. For 基礎 (Basic), the app is deployed and checked, but the sign-in test through the web page is still pending.
 - やったこと：Deployed the app with Terraform, checked the public page, the 401 before login and the logs, then changed one line of the Lambda, compared the results and restored it.
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
   - Operation: at 2026-12-28 13:42 UTC, `us.amazon.nova-lite-v1:0` answered "What is cloud computing?" three times: 5 input tokens each, 261 / 213 / 223 output tokens, 4,141 ms (cold start) / 1,133 ms / 1,623 ms. My own account's Bedrock was used, not the shared role.
   - Access: anyone with the URL can load the page, but only the address in `allowed_emails` can sign in. Self sign-up is disabled (`AllowAdminCreateUserOnly` is `true`). Without a login token the chat API returns 401, and the Lambda is not called.
   - Structure: page delivery is `aws_cloudfront_distribution.website`, page files are `aws_s3_bucket.website`, login is `aws_cognito_user_pool.chatbot`, the API is `aws_api_gateway_rest_api.chatbot`, processing is `aws_lambda_function.chat`, logs are `aws_cloudwatch_log_group.chat_lambda`. Bedrock is called through the permission in `aws_iam_role_policy.chat_lambda_bedrock`.
   - Monthly estimate (inference only): 20,000 questions (100 users x 10 a day x 20 days), 5 input and 232 output tokens each. Nova Lite in us-east-1 costs $0.06 / $0.24 per 1M input / output tokens (AWS Pricing API, 2026-12-28). 20,000 x (5 x 0.06 + 232 x 0.24) / 1,000,000 = about $1.12 a month. Longer questions and conversation history would raise this. Lambda, API Gateway, CloudFront, S3 and logs are not included.
-- AI ツールを使った箇所と、自分で確かめた範囲：Claude Code set up the tools, ran the Terraform and AWS commands, made the code change, ran the tests and drafted this file. I logged in to AWS, approved the deployment and received the invitation email.
+- AI ツールを使った箇所と、自分で確かめた範囲：Claude Code set up the tools, ran the Terraform and AWS commands, made the code changes, ran the tests, carried out 発展2 part 2-1 (setting the criteria, canary, switch and rollback) and drafted this file. The assignment asks students to do 2-1 themselves, but I asked the AI to do it. I logged in to AWS, approved the deployment and received the invitation email.
 - 気づき・疑問：
 
 ### 実装 の記録
@@ -123,10 +123,23 @@
   - If Green has fewer than 3 calls without a cold start, call the alias 30 more times before deciding.
 - 2-1 Green の変更：`model_id` from `us.amazon.nova-lite-v1:0` to `us.amazon.nova-micro-v1:0`, which costs less per token. Nothing else changes.
 - 2-1 各段階の plan の最後の行（エイリアス化・カナリア・切り替え・切り戻し）：
-- 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：
-- 2-1 切り替えたか、切り戻したか、その理由：
-- 2-1 切り戻しにかかった時間：
-- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：
+  - Alias setup: `Plan: 3 to add, 3 to change, 2 to destroy.`
+  - Canary (10%): `Plan: 0 to add, 2 to change, 0 to destroy.`
+  - Switch: `Plan: 0 to add, 1 to change, 0 to destroy.` (`function_version = "1" -> "2"`)
+  - Rollback: `Plan: 0 to add, 1 to change, 0 to destroy.` (`function_version = "2" -> "1"`)
+- 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：the alias was called with "Hello", 30 calls at a time. Durations are medians without cold starts.
+
+  | Round | Version | Model | Calls | Cold starts | Errors | Median duration | Average output tokens |
+  |---|---|---|---|---|---|---|---|
+  | 1 | 1 (Blue) | nova-lite | 27 | 3 | 0 | 504 ms | 58.0 |
+  | 1 | 2 (Green) | nova-micro | 3 | 1 | 0 | 345 ms | 46.7 |
+  | 2 | 1 (Blue) | nova-lite | 26 | 0 | 0 | 563 ms | 80.7 |
+  | 2 | 2 (Green) | nova-micro | 4 | 1 | 0 | 367 ms | 31.8 |
+
+  After round 1, Green had only 2 calls without a cold start, below the minimum of 3, so round 2 was run. Every call ended with `stopReason: end_turn`.
+- 2-1 切り替えたか、切り戻したか、その理由：Switched, because Green met all the criteria. After the switch, 10 of 10 calls ran on version 2. The rollback was then done as the exercise requires, not because of a fault: 10 of 10 calls ran on version 1 again. "Hello" is a very easy test, so it does not show whether nova-micro is good enough for hard questions.
+- 2-1 切り戻しにかかった時間：42.6 seconds for plan and apply with Terraform. Changing the alias directly with the AWS CLI took 1.4 seconds.
+- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：After `aws lambda update-alias` set the alias to version 2, the plan showed `function_version = "2" -> "1"`. AWS was brought back in line with the code (version 1), because version 1 was the recorded decision and the CLI change was only a test. In a real emergency, the CLI change would be the intended state, so `stable_version` should be updated to match it. Otherwise the next apply would undo the emergency fix.
 - 2-2 使った AI と、指示（貼り付け）：
 - 2-2 ① デプロイの報告と、自分の判断：
 - 2-2 ② カナリアの状況の報告と、自分の判断：
